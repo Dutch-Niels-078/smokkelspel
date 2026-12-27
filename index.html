@@ -5,13 +5,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smokkelspel</title>
 <style>
-*{box-sizing:border-box}body{font:16px system-ui,sans-serif;margin:0 auto;max-width:480px;padding:16px;background:#14213d;color:#fff}
-.card{background:#fff;color:#14213d;border-radius:12px;padding:14px;margin-bottom:12px}
-input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #bbb;width:100%;margin-top:6px}
-button{background:#fca311;border:0;font-weight:700}button:disabled{opacity:.4}
-label{display:block;margin-top:8px}label.check{display:flex;gap:8px;align-items:center}.check input{width:auto;margin:0}
-#log{height:180px;overflow:auto;background:#eee;border-radius:8px;padding:8px;overflow-wrap:anywhere}.priv{color:#7b2cbf}
-#code{font-size:32px;font-weight:800;letter-spacing:4px}[hidden]{display:none}#qr svg{display:block;width:100%;max-width:260px;height:auto;margin:8px auto;background:#fff}summary{margin-top:10px;cursor:pointer}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font:16px system-ui,sans-serif;margin:0 auto;max-width:480px;padding:12px 12px 90px;background:linear-gradient(#14213d,#2a3b66) fixed;color:#fff;text-align:center}
+h1{margin:8px 0;font-size:26px}h2{margin:6px 0;font-size:21px}p{margin:8px 0}[hidden]{display:none!important}
+.card{background:#fff;color:#14213d;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 6px 16px #0004}
+input,select,button{font:inherit;padding:12px;border-radius:12px;border:1px solid #bbb;width:100%;margin-top:8px}
+button{background:#fca311;color:#14213d;border:0;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #c67f08}button:active{transform:translateY(3px);box-shadow:none}button:disabled{opacity:.4}
+.flat{background:#e9ecf5;box-shadow:none}
+#code{font-size:40px;font-weight:900;letter-spacing:6px}summary{margin-top:10px;cursor:pointer}
+#qr svg{display:block;width:100%;max-width:230px;height:auto;margin:8px auto;background:#fff}
+#players{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px}
+.who{flex:1;min-width:66px;background:#ffffff1f;border-radius:14px;padding:6px;font-size:13px}.who b{display:block;font-size:20px}.who i{font-style:normal;font-size:24px}.who.off{opacity:.35}.who.boss{background:#fca31155;outline:2px solid #fca311}
+.suit{background:#8d5a2b;border-radius:16px;padding:10px;margin:18px 0 8px;border:3px solid #5e3a19;position:relative}
+.suit:before{content:'';position:absolute;top:-15px;left:50%;width:60px;height:12px;margin-left:-30px;border:4px solid #5e3a19;border-bottom:0;border-radius:10px 10px 0 0}
+.suit h3{margin:0 0 6px;color:#fff;font-size:15px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:#f6e7cf;color:#14213d;border-radius:12px;padding:8px 2px;min-height:86px;font-size:38px;line-height:1.2;margin:0;box-shadow:none;border:3px solid transparent;opacity:1!important}
+.tile small{display:block;font-size:12px;font-weight:700}.tile.marked{border-color:#fca311;background:#fff3d6}.tile.bad{background:#ffd0d0;border-color:#d62828}.tile.good{background:#d5f5dd;border-color:#2b9348}
+.flip{animation:flip .6s ease}@keyframes flip{from{transform:rotateY(90deg)}}
+.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tray .tile{background:#e9ecf5;min-height:72px;font-size:30px}.tray .bad{background:#ffe3e3}
+.sticker{font-size:13px;padding:6px 2px;background:#fff;box-shadow:none;margin-top:6px}
+.score{color:#fff;font-weight:800;margin-top:8px}
+#chatbtn{position:fixed;bottom:14px;right:14px;width:auto;border-radius:30px;z-index:3;padding:14px 20px}
+#chat{position:fixed;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;border-radius:18px 18px 0 0;z-index:4;text-align:left}
+#log{height:38vh;overflow:auto;background:#eef0f6;border-radius:12px;padding:8px;margin-top:8px;overflow-wrap:anywhere}.priv{color:#7b2cbf}
+#toast{position:fixed;top:10px;left:12px;right:12px;margin:auto;max-width:450px;z-index:5;pointer-events:none}
 </style>
 </head>
 <body>
@@ -25,14 +43,18 @@ label{display:block;margin-top:8px}label.check{display:flex;gap:8px;align-items:
 </div>
 <p id="status"></p>
 <div id="room" hidden>
-  <div class="card"><div>Code: <span id="code"></span></div><button id="share">Deel via WhatsApp</button><details id="qrbox"><summary>QR-code om mee te doen</summary><div id="qr"></div></details><div id="players"></div></div>
-  <div class="card" id="game"></div>
-  <div class="card">
+  <div id="players"></div>
+  <div class="card" id="invite"><div id="code"></div><button id="share">📲 Nodig uit via WhatsApp</button><details id="qrbox"><summary>QR-code</summary><div id="qr"></div></details></div>
+  <div id="game"></div>
+  <button id="chatbtn">💬 Chat</button>
+  <div class="card" id="chat" hidden>
+    <button class="flat" id="closechat">▼ Sluiten</button>
     <div id="log"></div>
     <select id="to"></select>
     <input id="msg" placeholder="Bericht" maxlength="200">
     <button id="send">Verstuur</button>
   </div>
+  <div class="card" id="toast" hidden></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -42,7 +64,7 @@ const PREFIX='smokkelspel-nl-',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
 const token=store.get('token')||Math.random().toString(36).slice(2);store.set('token',token);
-let peer,isHost=false,hostConn,myId,view,code,lastScreen='';
+let peer,isHost=false,hostConn,myId,view,code;
 // ---------- host: de telefoon van de gastheer beheert alles ----------
 const G={players:[],phase:'lobby',round:0,times:1,officer:null,cases:{},opened:[],result:[]};
 const conns={};
@@ -161,7 +183,7 @@ function begin(host){
 }
 let myName,lastSeen=0,lastTry=0;
 const connected=()=>isHost||(hostConn?.open&&Date.now()-lastSeen<10000);
-function stop(text){view=null;lastScreen='';status(text);$('host').disabled=$('join').disabled=false;$('start').hidden=false;peer.destroy()}
+function stop(text){view=null;shown='';status(text);$('host').disabled=$('join').disabled=false;$('start').hidden=false;peer.destroy()}
 function link(){
   lastTry=Date.now();
   const me=peer=new Peer();
@@ -200,72 +222,87 @@ function receive(m){
     const d=document.createElement('div');
     d.textContent=(m.to?'🔒 '+m.from+' → '+m.to:m.from)+': '+m.text;
     if(m.to)d.className='priv';
-    $('log').append(d);$('log').scrollTop=1e9;return;
+    $('log').append(d);$('log').scrollTop=1e9;
+    if($('chat').hidden&&m.from!==view?.players.find(p=>p.id===view.you)?.name){
+      unread++;badge();$('toast').textContent=d.textContent;$('toast').hidden=false;
+      clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000);
+    }
+    return;
   }
   view=m;if($('room').hidden||!$('start').hidden)enter();
   render();
 }
 // ---------- scherm ----------
+let unread=0,toastTimer,draft=[],marks=[],times=1,shown='';
+const badge=()=>$('chatbtn').textContent='💬 Chat'+(unread?' ('+unread+')':'');
 const nameOf=id=>esc(view.players.find(p=>p.id===id)?.name||'?');
-const options=legalOnly=>Object.entries(ITEMS).filter(([,v])=>!legalOnly||!v[2]).map(([k,v])=>`<option value="${k}">${v[0]} (${v[1]})${v[2]?' – verboden':''}</option>`).join('');
+const icon=k=>ITEMS[k][0].split(' ')[0],label=k=>ITEMS[k][0].split(' ').slice(1).join(' ');
+const LEGAL=Object.keys(ITEMS).filter(k=>!ITEMS[k][2]);
+const tile=(k,extra='',attr='')=>`<button class="tile ${extra}" ${attr}>${k?icon(k):'➕'}<small>${k?label(k):'leeg'}</small></button>`;
 function render(){
-  const v=view,me=v.players.find(p=>p.id===v.you);
-  $('players').innerHTML=v.players.map(p=>`<div>${p.on?'🟢':'⚪'} ${esc(p.name)}: ${p.score}${p.id===v.officer?' 👮':''}${v.cases[p.id]?.ready&&v.phase==='pack'?' ✅':''}</div>`).join('');
+  const v=view,me=v.players.find(p=>p.id===v.you),officer=v.you===v.officer,mine=v.cases[v.you];
+  const stage=v.phase+v.round,fresh=stage!==shown;
+  if(fresh){shown=stage;draft=[];marks=[];$('qrbox').open=v.phase==='lobby';scrollTo(0,0)}
+  $('invite').hidden=v.phase!=='lobby';
+  $('players').innerHTML=v.players.map(p=>`<div class="who${p.on?'':' off'}${p.id===v.officer?' boss':''}"><i>${p.id===v.officer?'👮':v.cases[p.id]?.ready&&v.phase==='pack'?'✅':'🧳'}</i><div>${esc(p.name)}</div><b>${p.score}</b></div>`).join('');
   const chosen=$('to').value;
   $('to').innerHTML='<option value="">Aan iedereen</option>'+v.players.filter(p=>p.id!==v.you).map(p=>`<option value="${p.id}">🔒 Alleen ${esc(p.name)}</option>`).join('');
   $('to').value=chosen;
-  // niet opnieuw tekenen als er niets verandert, anders verlies je je keuzes
-  const key=[v.phase,v.round,JSON.stringify(v.cases),v.players.filter(p=>p.on).length,v.players.find(p=>p.id===v.officer)?.on].join('|');
-  const checked=[...document.querySelectorAll('.pick:checked')].map(x=>x.value);
-  const picks=[...document.querySelectorAll('#game select')].map(x=>x.value);
-  if(key===lastScreen)return;
-  if(!lastScreen.startsWith(v.phase+'|'))$('qrbox').open=v.phase==='lobby';
-  const samePhase=lastScreen.startsWith(v.phase+'|'+v.round+'|');lastScreen=key;
-  const g=$('game'),mine=v.cases[v.you],officer=v.you===v.officer;
-  const online=v.players.filter(p=>p.on).length;
-  const nextBtn=label=>(online<3?`<p>⚠️ ${online} van de 3 benodigde spelers verbonden. Laat de anderen de link weer openen.</p>`:'')+(me.host?`<button id="next"${online<3?' disabled':''}>${label}</button>`:'<p>Wachten op de gastheer…</p>');
+  const online=v.players.filter(p=>p.on).length,short=online<3;
+  const nextBtn=text=>(short?`<p>⚠️ ${online} van 3 spelers verbonden</p>`:'')+(me.host?`<button id="next"${short?' disabled':''}>${text}</button>`:'<p>⏳ Wachten op de gastheer</p>');
+  const round=`<small>Ronde ${v.round} van ${v.total}</small>`;
   let h='';
   if(v.phase==='lobby'){
-    const n=v.players.filter(p=>p.on).length;
-    h=`<b>Lobby</b><p>${n} speler(s). Minimaal 3 nodig.</p>`+(me.host?'<label>Hoe vaak is iedereen douanier?<select id="times"><option value="1">1 keer</option><option value="2">2 keer</option><option value="3">3 keer</option></select></label>':'')+nextBtn('Start spel');
+    h=me.host?'<p>👮 Hoe vaak is iedereen douanier?</p><div class="row">'+[1,2,3].map(n=>`<button class="${n===times?'':'flat'}" data-times="${n}">${n}×</button>`).join('')+'</div>':'';
+    h+=nextBtn('▶ Start spel');
   }else if(v.phase==='pack'){
-    h=`<b>Ronde ${v.round} van ${v.total}: inpakken</b><p>👮 ${nameOf(v.officer)} is douanier.</p>`;
+    h=round;
     if(mine&&!mine.ready){
-      h+=[0,1,2].map(i=>`<label><b>Vak ${i+1}</b>: wat stop je erin?<select id="i${i}">${options()}</select>en wat geef je aan?<select id="c${i}">${options(true)}</select></label>`).join('')+'<button id="pack">Koffer sluiten</button>';
-    }else h+='<p>Wachten tot alle koffers dicht zijn…</p>';
-    if(me.host)h+='<button id="skip">Ga door zonder de treuzelaars</button>';
+      h+=`<h2>Pak je koffer in</h2><div class="suit"><div class="row">${[0,1,2].map(i=>{
+        const d=draft[i];
+        return `<div>${tile(d?.item,d&&ITEMS[d.item][2]?'bad':'',`data-slot="${i}"`)}${d&&ITEMS[d.item][2]?`<button class="sticker" data-lie="${i}">zeg: ${icon(d.claim)} 🔄</button>`:''}</div>`;
+      }).join('')}</div></div><div class="card"><div class="tray">${Object.keys(ITEMS).map(k=>`<button class="tile ${ITEMS[k][2]?'bad':''}" data-add="${k}">${icon(k)}<small>${label(k)} · ${ITEMS[k][1]}★</small></button>`).join('')}</div></div>`;
+      h+=`<button id="pack"${[0,1,2].every(i=>draft[i])?'':' disabled'}>🔒 Koffer sluiten</button>`;
+    }else h+=`<h2>${officer?'👮 Jij bent douanier':'🔒 Koffer dicht'}</h2><p>⏳ Wachten op de koffers…</p>`;
+    if(me.host)h+='<button class="flat" id="skip">⏭ Niet langer wachten</button>';
   }else{
     const canCheck=v.phase==='check'&&(officer||(me.host&&!v.players.find(p=>p.id===v.officer).on));
-    h=v.phase==='check'?`<b>Controle</b><p>${canCheck?`Open maximaal ${v.checks} vak(ken).`:`${nameOf(v.officer)} kiest welke vakken opengaan. Praat op hem in!`}</p>`:`<b>Onthulling</b>`;
-    for(const [pid,c] of Object.entries(v.cases)){
-      h+=`<p><b>${nameOf(pid)}</b></p>`;
-      h+=c.claim.map((k,i)=>{
-        const real=c.items?` · echt: ${ITEMS[c.items[i]][0]}`:'';
-        const text=`Vak ${i+1} – zegt: ${ITEMS[k][0]}${real}${v.opened.includes(pid+':'+i)?' 🔍':''}`;
-        return canCheck?`<label class="check"><input type="checkbox" class="pick" value="${pid}:${i}">${text}</label>`:`<div>${text}</div>`;
-      }).join('');
-      const r=v.result.find(x=>x.id===pid);
-      if(r)h+=`<div><i>Smokkelaar ${r.s>=0?'+':''}${r.s}, douane ${r.o>=0?'+':''}${r.o}</i></div>`;
-    }
-    if(canCheck)h+='<button id="check">Openmaken</button>';
+    h=round;
     if(v.over){
-      const best=Math.max(...v.players.map(p=>p.score)),winners=v.players.filter(p=>p.score===best).map(p=>esc(p.name)).join(' en ');
-      h=`<h2>🏆 ${winners} ${winners.includes(' en ')?'winnen':'wint'} met ${best} punten</h2>`+h+(me.host?'<button id="again">Nieuw spel</button>':'<p>Wachten op de gastheer…</p>');
-    }else if(v.phase==='reveal')h+=nextBtn('Volgende ronde');
+      const best=Math.max(...v.players.map(p=>p.score)),winners=v.players.filter(p=>p.score===best).map(p=>esc(p.name)).join(' & ');
+      h+=`<div class="card"><h2>🏆 ${winners}</h2>${best} punten</div>`;
+    }else h+=`<h2>${v.phase==='reveal'?'Koffers open!':canCheck?`Tik wat je opent (${marks.length}/${v.checks})`:`👮 ${nameOf(v.officer)} kijkt rond…`}</h2>`;
+    for(const [pid,c] of Object.entries(v.cases)){
+      const r=v.result.find(x=>x.id===pid);
+      h+=`<div class="suit"><h3>${nameOf(pid)}</h3><div class="row">${c.claim.map((k,i)=>{
+        const key=pid+':'+i,opened=v.opened.includes(key);
+        if(v.phase==='reveal'){
+          const real=c.items[i];
+          return tile(real,(ITEMS[real][2]?'bad':'good')+(fresh?' flip':'')+(opened?' marked':''),'disabled').replace('</small>',(opened?' 🔍':'')+'</small>');
+        }
+        return tile(k,marks.includes(key)?'marked':'',canCheck?`data-mark="${key}"`:'disabled');
+      }).join('')}</div>${r?`<div class="score">🧳 ${r.s>=0?'+':''}${r.s} · 👮 ${r.o>=0?'+':''}${r.o}</div>`:''}</div>`;
+    }
+    if(canCheck)h+='<button id="check">🔍 Openmaken</button>';
+    if(v.over)h+=me.host?'<button id="again">🔁 Nieuw spel</button>':'<p>⏳ Wachten op de gastheer</p>';
+    else if(v.phase==='reveal')h+=nextBtn('▶ Volgende ronde');
   }
-  g.innerHTML=h;
-  if(samePhase){
-    g.querySelectorAll('select').forEach((s,i)=>{if(picks[i])s.value=picks[i]});
-    g.querySelectorAll('.pick').forEach(x=>x.checked=checked.includes(x.value));
-  }
+  const g=$('game');g.innerHTML=h;
   const on=(id,fn)=>{if($(id))$(id).onclick=fn};
-  on('next',()=>action({t:'start',times:$('times')?.value}));
+  const each=(attr,fn)=>g.querySelectorAll(`[data-${attr}]`).forEach(b=>b.onclick=()=>{fn(b.dataset[attr]);render()});
+  each('times',n=>times=+n);
+  each('add',k=>{const i=[0,1,2].find(i=>!draft[i]);if(i!==undefined)draft[i]={item:k,claim:ITEMS[k][2]?'kaas':k}});
+  each('slot',i=>draft[i]=null);
+  each('lie',i=>draft[i].claim=LEGAL[(LEGAL.indexOf(draft[i].claim)+1)%LEGAL.length]);
+  each('mark',key=>{marks=marks.includes(key)?marks.filter(x=>x!==key):[...marks,key].slice(-v.checks)});
+  on('next',()=>action({t:'start',times}));
   on('again',()=>action({t:'again'}));
   on('skip',()=>action({t:'skip'}));
-  on('pack',()=>action({t:'pack',items:[0,1,2].map(i=>$('i'+i).value),claim:[0,1,2].map(i=>$('c'+i).value)}));
-  on('check',()=>action({t:'check',open:[...document.querySelectorAll('.pick:checked')].map(x=>x.value)}));
-  g.querySelectorAll('.pick').forEach(x=>x.onchange=()=>{if(g.querySelectorAll('.pick:checked').length>v.checks)x.checked=false});
+  on('pack',()=>action({t:'pack',items:draft.map(d=>d.item),claim:draft.map(d=>d.claim)}));
+  on('check',()=>action({t:'check',open:marks}));
 }
+$('chatbtn').onclick=()=>{$('chat').hidden=false;$('toast').hidden=true;unread=0;badge();$('log').scrollTop=1e9};
+$('closechat').onclick=()=>$('chat').hidden=true;
 $('host').onclick=()=>begin(true);
 $('join').onclick=()=>begin(false);
 $('send').onclick=()=>{const text=$('msg').value.trim();if(text&&action({t:'chat',to:$('to').value,text}))$('msg').value=''};
