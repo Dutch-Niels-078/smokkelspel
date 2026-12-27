@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smokkelspel</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui,sans-serif;margin:0 auto;max-width:480px;padding:16px;background:#14213d;color:#fff}
+.card{background:#fff;color:#14213d;border-radius:12px;padding:14px;margin-bottom:12px}
+input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #bbb;width:100%;margin-top:6px}
+button{background:#fca311;border:0;font-weight:700}button:disabled{opacity:.4}
+label{display:block;margin-top:8px}label.check{display:flex;gap:8px;align-items:center}.check input{width:auto;margin:0}
+#log{height:180px;overflow:auto;background:#eee;border-radius:8px;padding:8px;overflow-wrap:anywhere}.priv{color:#7b2cbf}
+#code{font-size:32px;font-weight:800;letter-spacing:4px}[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>🧳 Smokkelspel</h1>
+<div class="card" id="start">
+  <input id="name" placeholder="Jouw naam" maxlength="16">
+  <button id="host">Nieuw potje starten</button>
+  <label>Of doe mee met een code</label>
+  <input id="joinCode" placeholder="Code" maxlength="5" autocapitalize="characters">
+  <button id="join">Meedoen</button>
+</div>
+<p id="status"></p>
+<div id="room" hidden>
+  <div class="card"><div>Code: <span id="code"></span></div><button id="share">Deel via WhatsApp</button><div id="players"></div></div>
+  <div class="card" id="game"></div>
+  <div class="card">
+    <div id="log"></div>
+    <select id="to"></select>
+    <input id="msg" placeholder="Bericht" maxlength="200">
+    <button id="send">Verstuur</button>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const ITEMS={kaas:['🧀 Kaas',1,0],wafel:['🧇 Stroopwafels',1,0],tulp:['🌷 Tulpen',1,0],diamant:['💎 Diamanten',5,1],goud:['🪙 Goud',4,1],vuur:['🧨 Vuurwerk',3,1]};
+const PREFIX='smokkelspel-nl-',$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
+const token=store.get('token')||Math.random().toString(36).slice(2);store.set('token',token);
+let peer,isHost=false,hostConn,myId,view,code,lastScreen='';
+// ---------- host: de telefoon van de gastheer beheert alles ----------
+const G={players:[],phase:'lobby',round:0,officer:null,cases:{},opened:[],result:[]};
+const conns={};
+const find=id=>G.players.find(p=>p.id===id);
+const smugglers=()=>G.players.filter(p=>G.cases[p.id]);
+const maxChecks=()=>smugglers().length;
+function viewFor(id){
+  const cases={};
+  for(const [pid,c] of Object.entries(G.cases)){
+    const open=G.phase==='reveal'||pid===id;
+    cases[pid]={ready:!!c.items,claim:G.phase==='pack'&&pid!==id?null:c.claim,items:open?c.items:null};
+  }
+  return {t:'state',you:id,phase:G.phase,round:G.round,officer:G.officer,checks:maxChecks(),opened:G.opened,result:G.result,cases,
+    players:G.players.map(p=>({id:p.id,name:p.name,score:p.score,on:p.on,host:p.host}))};
+}
+function sendTo(id,m){if(id===myId)receive(m);else if(conns[id]?.open)conns[id].send(m)}
+function broadcast(){G.players.forEach(p=>sendTo(p.id,viewFor(p.id)))}
+function startRound(){
+  const on=G.players.filter(p=>p.on);
+  if(on.length<3)return;
+  const officer=G.players[G.round%G.players.length];
+  G.officer=(officer.on?officer:on[0]).id;
+  G.round++;G.phase='pack';G.opened=[];G.result=[];G.cases={};
+  on.filter(p=>p.id!==G.officer).forEach(p=>G.cases[p.id]={});
+}
+function score(){
+  const officer=find(G.officer);
+  G.result=smugglers().map(p=>{
+    const c=G.cases[p.id];let s=0,o=0;
+    (c.items||[]).forEach((k,i)=>{
+      const [,value,bad]=ITEMS[k],checked=G.opened.includes(p.id+':'+i);
+      if(!checked)s+=value;
+      else if(bad){s-=2;o+=value}
+      else{s+=value+2;o-=2}
+    });
+    p.score+=s;officer.score+=o;
+    return {id:p.id,s,o};
+  });
+  G.phase='reveal';
+}
+const validItems=a=>Array.isArray(a)&&a.length===3&&a.every(k=>Object.hasOwn(ITEMS,k));
+function handle(id,m){
+  const p=find(id);if(!p||!m)return;
+  if(m.t==='chat'){
+    const text=String(m.text||'').slice(0,200).trim();if(!text)return;
+    const target=m.to?find(m.to):null;if(m.to&&!target)return;
+    const out={t:'chat',from:p.name,to:target?target.name:null,text};
+    (target?[...new Set([id,target.id])]:G.players.map(x=>x.id)).forEach(x=>sendTo(x,out));
+    return;
+  }
+  if(m.t==='start'&&p.host&&(G.phase==='lobby'||G.phase==='reveal'))startRound();
+  if(m.t==='pack'&&G.phase==='pack'&&G.cases[id]&&validItems(m.items)&&validItems(m.claim)&&m.claim.every(k=>!ITEMS[k][2])){
+    G.cases[id]={items:m.items,claim:m.claim};
+    if(smugglers().every(x=>G.cases[x.id].items))G.phase='check';
+  }
+  if(m.t==='skip'&&p.host&&G.phase==='pack'){
+    smugglers().forEach(x=>{if(!G.cases[x.id].items)delete G.cases[x.id]});
+    if(smugglers().length)G.phase='check';
+  }
+  if(m.t==='check'&&G.phase==='check'&&(id===G.officer||(p.host&&!find(G.officer).on))){
+    const list=Array.isArray(m.open)?[...new Set(m.open)]:[];
+    G.opened=list.filter(x=>{const [pid,i]=String(x).split(':');return G.cases[pid]&&['0','1','2'].includes(i)}).slice(0,maxChecks());
+    score();
+  }
+  broadcast();
+}
+function addConnection(c){
+  let id=null;
+  c.on('data',m=>{
+    if(m?.t==='hello'&&!id){
+      const name=String(m.name||'').trim().slice(0,16);if(!name)return;
+      let p=G.players.find(x=>!x.host&&(x.token===m.token||(!x.on&&x.name.toLowerCase()===name.toLowerCase())));
+      if(!p){
+        if(G.players.length>=12||G.players.some(x=>x.name.toLowerCase()===name.toLowerCase())){c.send({t:'error',text:'Die naam is al bezet of het potje is vol.'});return}
+        p={id:'p'+G.players.length,name,score:0};G.players.push(p);
+      }
+      p.token=m.token;p.on=true;id=p.id;conns[id]=c;broadcast();
+    }else if(id&&conns[id]===c)handle(id,m);
+  });
+  c.on('close',()=>{if(id&&conns[id]===c){find(id).on=false;broadcast()}});
+}
+// ---------- verbinden ----------
+const status=t=>$('status').textContent=t;
+const action=m=>isHost?handle(myId,m):hostConn.send(m);
+function begin(host){
+  const name=$('name').value.trim();code=$('joinCode').value.trim().toUpperCase();
+  if(!name)return status('Vul eerst je naam in.');
+  if(!host&&!code)return status('Vul de code in.');
+  if(typeof Peer==='undefined')return status('Verbindingsonderdeel niet geladen. Controleer je internet en herlaad.');
+  isHost=host;$('host').disabled=$('join').disabled=true;status('Verbinden…');
+  const retry=t=>{status(t);$('host').disabled=$('join').disabled=false;$('start').hidden=false;peer.destroy()};
+  if(host){
+    code=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');
+    peer=new Peer(PREFIX+code);
+    peer.on('open',()=>{myId='p0';G.players=[{id:myId,name,score:0,on:true,host:true}];enter();broadcast()});
+    peer.on('connection',addConnection);
+    peer.on('disconnected',()=>{if(!peer.destroyed)peer.reconnect()});
+    peer.on('error',e=>{if(!view)retry('Starten mislukt ('+e.type+'). Probeer opnieuw.')});
+  }else{
+    peer=new Peer();
+    peer.on('open',()=>{
+      hostConn=peer.connect(PREFIX+code,{reliable:true});
+      hostConn.on('open',()=>hostConn.send({t:'hello',name,token}));
+      hostConn.on('data',receive);
+      hostConn.on('close',()=>{view=null;lastScreen='';retry('Verbinding verbroken. Tik op Meedoen om terug te komen.')});
+    });
+    peer.on('error',e=>retry(e.type==='peer-unavailable'?'Geen potje met deze code.':'Verbinden mislukt ('+e.type+').'));
+  }
+}
+function enter(){$('start').hidden=true;$('room').hidden=false;$('code').textContent=code;status(isHost?'Houd dit scherm open: jouw telefoon draait het potje.':'')}
+function receive(m){
+  if(m.t==='error'){hostConn.off('close');status(m.text);$('join').disabled=$('host').disabled=false;peer.destroy();return}
+  if(m.t==='chat'){
+    const d=document.createElement('div');
+    d.textContent=(m.to?'🔒 '+m.from+' → '+m.to:m.from)+': '+m.text;
+    if(m.to)d.className='priv';
+    $('log').append(d);$('log').scrollTop=1e9;return;
+  }
+  view=m;if($('room').hidden||!$('start').hidden)enter();
+  render();
+}
+// ---------- scherm ----------
+const nameOf=id=>esc(view.players.find(p=>p.id===id)?.name||'?');
+const options=legalOnly=>Object.entries(ITEMS).filter(([,v])=>!legalOnly||!v[2]).map(([k,v])=>`<option value="${k}">${v[0]} (${v[1]})${v[2]?' – verboden':''}</option>`).join('');
+function render(){
+  const v=view,me=v.players.find(p=>p.id===v.you);
+  $('players').innerHTML=v.players.map(p=>`<div>${p.on?'🟢':'⚪'} ${esc(p.name)}: ${p.score}${p.id===v.officer?' 👮':''}${v.cases[p.id]?.ready&&v.phase==='pack'?' ✅':''}</div>`).join('');
+  const chosen=$('to').value;
+  $('to').innerHTML='<option value="">Aan iedereen</option>'+v.players.filter(p=>p.id!==v.you).map(p=>`<option value="${p.id}">🔒 Alleen ${esc(p.name)}</option>`).join('');
+  $('to').value=chosen;
+  // niet opnieuw tekenen als er niets verandert, anders verlies je je keuzes
+  const key=[v.phase,v.round,JSON.stringify(v.cases),v.phase==='lobby'?v.players.filter(p=>p.on).length:'',v.players.find(p=>p.id===v.officer)?.on].join('|');
+  const checked=[...document.querySelectorAll('.pick:checked')].map(x=>x.value);
+  const picks=[...document.querySelectorAll('#game select')].map(x=>x.value);
+  if(key===lastScreen)return;
+  const samePhase=lastScreen.startsWith(v.phase+'|'+v.round+'|');lastScreen=key;
+  const g=$('game'),mine=v.cases[v.you],officer=v.you===v.officer;
+  const nextBtn=label=>me.host?`<button id="next">${label}</button>`:'<p>Wachten op de gastheer…</p>';
+  let h='';
+  if(v.phase==='lobby'){
+    const n=v.players.filter(p=>p.on).length;
+    h=`<b>Lobby</b><p>${n} speler(s). Minimaal 3 nodig.</p>`+nextBtn('Start ronde');
+  }else if(v.phase==='pack'){
+    h=`<b>Ronde ${v.round}: inpakken</b><p>👮 ${nameOf(v.officer)} is douanier.</p>`;
+    if(mine&&!mine.ready){
+      h+=[0,1,2].map(i=>`<label><b>Vak ${i+1}</b>: wat stop je erin?<select id="i${i}">${options()}</select>en wat geef je aan?<select id="c${i}">${options(true)}</select></label>`).join('')+'<button id="pack">Koffer sluiten</button>';
+    }else h+='<p>Wachten tot alle koffers dicht zijn…</p>';
+    if(me.host)h+='<button id="skip">Ga door zonder de treuzelaars</button>';
+  }else{
+    const canCheck=v.phase==='check'&&(officer||(me.host&&!v.players.find(p=>p.id===v.officer).on));
+    h=v.phase==='check'?`<b>Controle</b><p>${canCheck?`Open maximaal ${v.checks} vak(ken).`:`${nameOf(v.officer)} kiest welke vakken opengaan. Praat op hem in!`}</p>`:`<b>Onthulling</b>`;
+    for(const [pid,c] of Object.entries(v.cases)){
+      h+=`<p><b>${nameOf(pid)}</b></p>`;
+      h+=c.claim.map((k,i)=>{
+        const real=c.items?` · echt: ${ITEMS[c.items[i]][0]}`:'';
+        const text=`Vak ${i+1} – zegt: ${ITEMS[k][0]}${real}${v.opened.includes(pid+':'+i)?' 🔍':''}`;
+        return canCheck?`<label class="check"><input type="checkbox" class="pick" value="${pid}:${i}">${text}</label>`:`<div>${text}</div>`;
+      }).join('');
+      const r=v.result.find(x=>x.id===pid);
+      if(r)h+=`<div><i>Smokkelaar ${r.s>=0?'+':''}${r.s}, douane ${r.o>=0?'+':''}${r.o}</i></div>`;
+    }
+    if(canCheck)h+='<button id="check">Openmaken</button>';
+    if(v.phase==='reveal')h+=nextBtn('Volgende ronde');
+  }
+  g.innerHTML=h;
+  if(samePhase){
+    g.querySelectorAll('select').forEach((s,i)=>{if(picks[i])s.value=picks[i]});
+    g.querySelectorAll('.pick').forEach(x=>x.checked=checked.includes(x.value));
+  }
+  const on=(id,fn)=>{if($(id))$(id).onclick=fn};
+  on('next',()=>action({t:'start'}));
+  on('skip',()=>action({t:'skip'}));
+  on('pack',()=>action({t:'pack',items:[0,1,2].map(i=>$('i'+i).value),claim:[0,1,2].map(i=>$('c'+i).value)}));
+  on('check',()=>action({t:'check',open:[...document.querySelectorAll('.pick:checked')].map(x=>x.value)}));
+  g.querySelectorAll('.pick').forEach(x=>x.onchange=()=>{if(g.querySelectorAll('.pick:checked').length>v.checks)x.checked=false});
+}
+$('host').onclick=()=>begin(true);
+$('join').onclick=()=>begin(false);
+$('send').onclick=()=>{const text=$('msg').value.trim();if(text){action({t:'chat',to:$('to').value,text});$('msg').value=''}};
+$('msg').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
+$('share').onclick=()=>open('https://wa.me/?text='+encodeURIComponent('Doe mee met het Smokkelspel! Code '+code+': '+location.origin+location.pathname+'?code='+code),'_blank');
+$('joinCode').value=new URLSearchParams(location.search).get('code')||'';
+</script>
+</body>
+</html>
