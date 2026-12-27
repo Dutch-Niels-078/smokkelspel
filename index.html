@@ -44,7 +44,7 @@ const store={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},
 const token=store.get('token')||Math.random().toString(36).slice(2);store.set('token',token);
 let peer,isHost=false,hostConn,myId,view,code,lastScreen='';
 // ---------- host: de telefoon van de gastheer beheert alles ----------
-const G={players:[],phase:'lobby',round:0,officer:null,cases:{},opened:[],result:[]};
+const G={players:[],phase:'lobby',round:0,times:1,officer:null,cases:{},opened:[],result:[]};
 const conns={};
 const find=id=>G.players.find(p=>p.id===id);
 const smugglers=()=>G.players.filter(p=>G.cases[p.id]);
@@ -55,7 +55,8 @@ function viewFor(id){
     const open=G.phase==='reveal'||pid===id;
     cases[pid]={ready:!!c.items,claim:G.phase==='pack'&&pid!==id?null:c.claim,items:open?c.items:null};
   }
-  return {t:'state',you:id,phase:G.phase,round:G.round,officer:G.officer,checks:maxChecks(),opened:G.opened,result:G.result,cases,
+  const left=G.players.filter(p=>p.on).reduce((n,p)=>n+Math.max(0,G.times-(p.turns||0)),0);
+  return {t:'state',you:id,times:G.times,total:G.round+left,over:G.phase==='reveal'&&!left,phase:G.phase,round:G.round,officer:G.officer,checks:maxChecks(),opened:G.opened,result:G.result,cases,
     players:G.players.map(p=>({id:p.id,name:p.name,score:p.score,on:p.on,host:p.host}))};
 }
 function sendTo(id,m){if(id===myId)receive(m);else if(conns[id]?.open)conns[id].send(m)}
@@ -63,8 +64,8 @@ function broadcast(){G.players.forEach(p=>sendTo(p.id,viewFor(p.id)))}
 function startRound(){
   const on=G.players.filter(p=>p.on);
   if(on.length<3)return;
-  const officer=G.players[G.round%G.players.length];
-  G.officer=(officer.on?officer:on[0]).id;
+  const officer=on.reduce((a,b)=>(b.turns||0)<(a.turns||0)?b:a);
+  officer.turns=(officer.turns||0)+1;G.officer=officer.id;
   G.round++;G.phase='pack';G.opened=[];G.result=[];G.cases={};
   on.filter(p=>p.id!==G.officer).forEach(p=>G.cases[p.id]={});
 }
@@ -93,7 +94,11 @@ function handle(id,m){
     (target?[...new Set([id,target.id])]:G.players.map(x=>x.id)).forEach(x=>sendTo(x,out));
     return;
   }
-  if(m.t==='start'&&p.host&&(G.phase==='lobby'||G.phase==='reveal'))startRound();
+  if(m.t==='start'&&p.host&&(G.phase==='lobby'||G.phase==='reveal')){
+    if(G.phase==='lobby')G.times=[1,2,3].includes(+m.times)?+m.times:1;
+    if(!viewFor(id).over)startRound();
+  }
+  if(m.t==='again'&&p.host&&viewFor(id).over){G.phase='lobby';G.round=0;G.officer=null;G.cases={};G.opened=[];G.result=[];G.players.forEach(x=>{x.score=0;x.turns=0})}
   if(m.t==='pack'&&G.phase==='pack'&&G.cases[id]&&validItems(m.items)&&validItems(m.claim)&&m.claim.every(k=>!ITEMS[k][2])){
     G.cases[id]={items:m.items,claim:m.claim};
     if(smugglers().every(x=>G.cases[x.id].items))G.phase='check';
@@ -222,9 +227,9 @@ function render(){
   let h='';
   if(v.phase==='lobby'){
     const n=v.players.filter(p=>p.on).length;
-    h=`<b>Lobby</b><p>${n} speler(s). Minimaal 3 nodig.</p>`+nextBtn('Start ronde');
+    h=`<b>Lobby</b><p>${n} speler(s). Minimaal 3 nodig.</p>`+(me.host?'<label>Hoe vaak is iedereen douanier?<select id="times"><option value="1">1 keer</option><option value="2">2 keer</option><option value="3">3 keer</option></select></label>':'')+nextBtn('Start spel');
   }else if(v.phase==='pack'){
-    h=`<b>Ronde ${v.round}: inpakken</b><p>👮 ${nameOf(v.officer)} is douanier.</p>`;
+    h=`<b>Ronde ${v.round} van ${v.total}: inpakken</b><p>👮 ${nameOf(v.officer)} is douanier.</p>`;
     if(mine&&!mine.ready){
       h+=[0,1,2].map(i=>`<label><b>Vak ${i+1}</b>: wat stop je erin?<select id="i${i}">${options()}</select>en wat geef je aan?<select id="c${i}">${options(true)}</select></label>`).join('')+'<button id="pack">Koffer sluiten</button>';
     }else h+='<p>Wachten tot alle koffers dicht zijn…</p>';
@@ -243,7 +248,10 @@ function render(){
       if(r)h+=`<div><i>Smokkelaar ${r.s>=0?'+':''}${r.s}, douane ${r.o>=0?'+':''}${r.o}</i></div>`;
     }
     if(canCheck)h+='<button id="check">Openmaken</button>';
-    if(v.phase==='reveal')h+=nextBtn('Volgende ronde');
+    if(v.over){
+      const best=Math.max(...v.players.map(p=>p.score)),winners=v.players.filter(p=>p.score===best).map(p=>esc(p.name)).join(' en ');
+      h=`<h2>🏆 ${winners} ${winners.includes(' en ')?'winnen':'wint'} met ${best} punten</h2>`+h+(me.host?'<button id="again">Nieuw spel</button>':'<p>Wachten op de gastheer…</p>');
+    }else if(v.phase==='reveal')h+=nextBtn('Volgende ronde');
   }
   g.innerHTML=h;
   if(samePhase){
@@ -251,7 +259,8 @@ function render(){
     g.querySelectorAll('.pick').forEach(x=>x.checked=checked.includes(x.value));
   }
   const on=(id,fn)=>{if($(id))$(id).onclick=fn};
-  on('next',()=>action({t:'start'}));
+  on('next',()=>action({t:'start',times:$('times')?.value}));
+  on('again',()=>action({t:'again'}));
   on('skip',()=>action({t:'skip'}));
   on('pack',()=>action({t:'pack',items:[0,1,2].map(i=>$('i'+i).value),claim:[0,1,2].map(i=>$('c'+i).value)}));
   on('check',()=>action({t:'check',open:[...document.querySelectorAll('.pick:checked')].map(x=>x.value)}));
