@@ -309,6 +309,8 @@ $('send').onclick=()=>{const text=$('msg').value.trim();if(text&&action({t:'chat
 $('msg').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
 $('share').onclick=()=>open('https://wa.me/?text='+encodeURIComponent('Doe mee met het Smokkelspel! Code '+code+': '+joinUrl()),'_blank');
 $('joinCode').value=new URLSearchParams(location.search).get('code')||'';
+// via een uitnodigingslink: alleen naam invullen en meedoen
+if($('joinCode').value){$('host').hidden=$('joinCode').hidden=true;document.querySelector('#start label').textContent='Je bent uitgenodigd voor potje '+$('joinCode').value.toUpperCase()}
 </script>
 </body>
 </html>
